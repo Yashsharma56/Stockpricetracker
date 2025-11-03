@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📈 Live Multi-Stock Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #0a0f24, #12193d);
+      color: white;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 40px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      font-size: 2rem;
+      margin-bottom: 15px;
+      text-shadow: 0 0 5px rgba(255,255,255,0.2);
+    }
+
+    #stock-cards {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 15px;
+      margin-top: 10px;
+      margin-bottom: 30px;
+    }
+
+    .card {
+      background: rgba(255,255,255,0.1);
+      border-radius: 10px;
+      padding: 15px;
+      width: 160px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.4);
+      text-align: center;
+      transition: transform 0.2s;
+    }
+
+    .card:hover { transform: scale(1.05); }
+
+    .symbol { font-size: 1.3rem; font-weight: bold; color: #3b82f6; }
+    .price { font-size: 1.1rem; margin-top: 4px; }
+    .change { font-size: 0.9rem; }
+    .positive { color: #22c55e; }
+    .negative { color: #ef4444; }
+
+    #chart-container {
+      width: 90%;
+      max-width: 800px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>📊 Live Multi-Stock Tracker</h1>
+  <div id="stock-cards"></div>
+
+  <div id="chart-container">
+    <canvas id="stockChart"></canvas>
+  </div>
+
+  <script>
+    const API_URL = "/stocks";
+    const cardsContainer = document.getElementById("stock-cards");
+    const ctx = document.getElementById("stockChart").getContext("2d");
+    const colors = ["#3b82f6", "#facc15", "#22c55e", "#ef4444", "#a855f7"];
+
+    let labels = [];
+    let stockDatasets = [];
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: labels, datasets: stockDatasets },
+      options: {
+        responsive: true,
+        scales: { x: { ticks: { color: '#a0aec0' } }, y: { ticks: { color: '#a0aec0' } } },
+        plugins: { legend: { labels: { color: '#fff' } } }
+      }
+    });
+
+    async function fetchStocks() {
+      try {
+        const res = await fetch(API_URL);
+        const stocks = await res.json();
+        const timestamp = new Date().toLocaleTimeString();
+
+        labels.push(timestamp);
+        if (labels.length > 20) labels.shift();
+
+        cardsContainer.innerHTML = "";
+
+        stocks.forEach((stock, i) => {
+          if (!stock.current) return; // skip empty data
+
+          const changeClass = stock.change >= 0 ? "positive" : "negative";
+          const changeSign = stock.change >= 0 ? "+" : "";
+          const percentSign = stock.percent >= 0 ? "+" : "";
+
+          cardsContainer.innerHTML += `
+            <div class="card">
+              <div class="symbol">${stock.symbol}</div>
+              <div class="price">$${stock.current.toFixed(2)}</div>
+              <div class="change ${changeClass}">
+                ${changeSign}${stock.change.toFixed(2)} (${percentSign}${stock.percent.toFixed(2)}%)
+              </div>
+            </div>
+          `;
+
+          if (!stockDatasets[i]) {
+            stockDatasets[i] = {
+              label: stock.symbol,
+              data: [],
+              borderColor: colors[i % colors.length],
+              borderWidth: 2,
+              fill: false,
+              tension: 0.2
+            };
+            chart.data.datasets.push(stockDatasets[i]);
+          }
+
+          stockDatasets[i].data.push(stock.current);
+          if (stockDatasets[i].data.length > 20) stockDatasets[i].data.shift();
+        });
+
+        chart.update();
+      } catch (err) {
+        console.error("Error:", err);
+      }
+    }
+
+    fetchStocks();
+    setInterval(fetchStocks, 2000);
+  </script>
+</body>
+</html>
